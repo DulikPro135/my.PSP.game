@@ -111,10 +111,10 @@ static const char *ARENA_NAMES[NUM_ARENAS] = {
 };
 
 static const unsigned int ARENA_FOG[NUM_ARENAS] = {
-    0xFF141822, /* Warm dark dusk */
-    0xFF121C14, /* Misty forest night */
-    0xFF1E1C20, /* Moody courtyard */
-    0xFF1A1216  /* Ancient vault */
+    0xFF141822,
+    0xFF121C14,
+    0xFF1E1C20,
+    0xFF1A1216
 };
 
 static const unsigned int ARENA_TINT[NUM_ARENAS] = {
@@ -237,7 +237,6 @@ void setup_callbacks(void) {
     if (thid >= 0) sceKernelStartThread(thid, 0, 0);
 }
 
-/* Simple hash for procedural noise */
 static int hash2(int x, int y) {
     int n = x * 374761393 + y * 668265263;
     n = (n ^ (n >> 13)) * 1274126177;
@@ -246,7 +245,6 @@ static int hash2(int x, int y) {
 
 static void generate_textures(void) {
     int x, y;
-    /* Damp cobblestone texture (128x128) */
     for (y = 0; y < 128; y++) {
         for (x = 0; x < 128; x++) {
             int row = y / 16;
@@ -266,7 +264,6 @@ static void generate_textures(void) {
         }
     }
 
-    /* Dark weathered wood planks texture (64x64) */
     for (y = 0; y < 64; y++) {
         for (x = 0; x < 64; x++) {
             int plank = (y % 16 == 0);
@@ -278,7 +275,6 @@ static void generate_textures(void) {
         }
     }
 
-    /* Soft radial glow sprite (32x32) for spells, sparks, torches */
     for (y = 0; y < 32; y++) {
         for (x = 0; x < 32; x++) {
             float dx = (x - 15.5f) / 15.5f;
@@ -370,10 +366,10 @@ static void reset_battle(int boss_idx, int arena_idx) {
     P.potions_imm = 2;
     P.potions_boss = 2;
     P.lock_on = 1;
-    P.equipped[0] = 0; /* Tri: Levioso */
-    P.equipped[1] = 1; /* Sq:  Accio */
-    P.equipped[2] = 2; /* O:   Incendio */
-    P.equipped[3] = 3; /* X:   Confringo */
+    P.equipped[0] = 0;
+    P.equipped[1] = 1;
+    P.equipped[2] = 2;
+    P.equipped[3] = 3;
 
     memset(&B, 0, sizeof(B));
     B.type = current_boss;
@@ -583,7 +579,6 @@ static void draw_boss_model(void) {
     ScePspFVector3 sc = { scale, scale, scale };
     sceGumScale(&sc);
 
-    /* Legs */
     sceGumPushMatrix();
     ScePspFVector3 ll = { -0.22f, 0.45f, 0.0f };
     sceGumTranslate(&ll);
@@ -596,14 +591,12 @@ static void draw_boss_model(void) {
     draw_box(0.24f, 0.90f, 0.26f, 0xFF1E1E22);
     sceGumPopMatrix();
 
-    /* Torso */
     sceGumPushMatrix();
     ScePspFVector3 tr = { 0.0f, 1.25f, 0.0f };
     sceGumTranslate(&tr);
     draw_box(0.76f, 0.78f, 0.44f, body);
     sceGumPopMatrix();
 
-    /* Arms (staggered outward if hit!) */
     float arm_spread = (B.hit_flash > 0 || B.stun_timer > 0) ? 0.9f : 0.35f;
     sceGumPushMatrix();
     ScePspFVector3 la = { -0.52f, 1.38f, 0.0f };
@@ -619,14 +612,12 @@ static void draw_boss_model(void) {
     draw_box(0.20f, 0.65f, 0.20f, body);
     sceGumPopMatrix();
 
-    /* Head */
     sceGumPushMatrix();
     ScePspFVector3 hd = { 0.0f, 1.85f, 0.0f };
     sceGumTranslate(&hd);
     draw_box(0.38f, 0.38f, 0.38f, COL_SKIN);
     sceGumPopMatrix();
 
-    /* Color-coded shield ring above head */
     if (B.shield >= 0) {
         unsigned int scol = (B.shield == 0) ? COL_RED : (B.shield == 1 ? COL_YELLOW : COL_PURPLE);
         sceGumPushMatrix();
@@ -687,7 +678,6 @@ static void update_game(SceCtrlData *pad, float dt) {
 
     match_timer += dt;
 
-    /* Ambient floating dust / fire embers */
     if ((rand() % 4) == 0) {
         spawn_particles(((rand() % 200) / 10.0f - 10.0f), 0.5f, ((rand() % 200) / 10.0f - 10.0f), COL_ORANGE, 1, 0.7f, 0.22f);
     }
@@ -726,7 +716,6 @@ static void update_game(SceCtrlData *pad, float dt) {
 
     if (hitstop_frames > 0) { hitstop_frames--; prev_btns = pad->Buttons; return; }
 
-    /* Timers */
     if (P.roll_timer > 0) P.roll_timer -= dt;
     if (P.roll_cd > 0) P.roll_cd -= dt;
     if (P.protego_timer > 0) P.protego_timer -= dt;
@@ -747,7 +736,6 @@ static void update_game(SceCtrlData *pad, float dt) {
         spawn_particles(P.x, P.y + 1.0f, P.z, COL_GREEN, 12, 3.5f, 0.35f);
     }
 
-    /* Camera / Lock-On */
     if (pad->Buttons & PSP_CTRL_LTRIGGER) {
         if (fabsf(ax) > 0.05f || fabsf(ay) > 0.05f) {
             cam_yaw -= ax * 2.2f * dt;
@@ -766,7 +754,6 @@ static void update_game(SceCtrlData *pad, float dt) {
     }
     B.yaw = atan2f(P.x - B.x, P.z - B.z);
 
-    /* Movement */
     if (!(pad->Buttons & PSP_CTRL_LTRIGGER)) {
         float spd = P.on_broom ? 11.0f : (P.slow_timer > 0 ? 3.5f : 6.8f);
         if (P.roll_timer > 0) spd = 14.0f;
@@ -795,7 +782,6 @@ static void update_game(SceCtrlData *pad, float dt) {
         if (P.y <= 0.0f) { P.y = 0.0f; P.vy = 0.0f; P.on_ground = 1; }
     }
 
-    /* Spells / Basic Cast / Dodge / Protego */
     if (pad->Buttons & PSP_CTRL_RTRIGGER) {
         if (pressed & PSP_CTRL_TRIANGLE) cast_spell(0);
         else if (pressed & PSP_CTRL_SQUARE) cast_spell(1);
@@ -833,7 +819,6 @@ static void update_game(SceCtrlData *pad, float dt) {
         }
     }
 
-    /* Boss AI */
     if (B.hit_flash > 0) B.hit_flash -= dt;
     if (B.stun_timer > 0) B.stun_timer -= dt;
     if (B.lift_timer > 0) { B.lift_timer -= dt; B.y = 2.2f; } else { B.y = 0.0f; }
@@ -876,7 +861,6 @@ static void update_game(SceCtrlData *pad, float dt) {
         }
     }
 
-    /* Projectiles */
     for (i = 0; i < MAX_PROJ; i++) {
         if (!projs[i].active) continue;
         projs[i].x += projs[i].vx * dt;
@@ -984,7 +968,6 @@ static void render_scene(void) {
     sceGumLoadIdentity();
     sceGumLookAt(&eye, &target, &up);
 
-    /* 1. Textured damp cobblestone floor */
     sceGuEnable(GU_TEXTURE_2D);
     sceGuTexMode(GU_PSM_8888, 0, 0, 0);
     sceGuTexImage(0, 128, 128, 128, tex_stone);
@@ -998,7 +981,6 @@ static void render_scene(void) {
     sceGumTranslate(&fp);
     draw_tex_box(36.0f, 0.4f, 36.0f, ARENA_TINT[current_arena], 9.0f, 9.0f);
 
-    /* 2. Wooden arena fencing, posts, barrels & crates */
     sceGuTexImage(0, 64, 64, 64, tex_wood);
     for (i = 0; i < 6; i++) {
         float px = -12.5f + i * 5.0f;
@@ -1025,11 +1007,9 @@ static void render_scene(void) {
 
     sceGuDisable(GU_TEXTURE_2D);
 
-    /* 3. Player Wizard (custom .obj model) & Boss */
     draw_wizard_player();
     draw_boss_model();
 
-    /* 4. Additive-blended glowing effects */
     sceGuDisable(GU_FOG);
     sceGuDepthMask(GU_TRUE);
     sceGuEnable(GU_BLEND);
@@ -1078,7 +1058,6 @@ static void render_scene(void) {
     sceGuDisable(GU_BLEND);
     sceGuDepthMask(GU_FALSE);
 
-    /* 5. HUD */
     if (game_state == 1) {
         draw_rect2d(140, 14, 200, 6, COL_DARK);
         draw_rect2d(141, 15, (B.hp / B.max_hp) * 198.0f, 4, COL_RED);
