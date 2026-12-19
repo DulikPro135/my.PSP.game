@@ -8,8 +8,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#include "player_model.h"
 
-PSP_MODULE_INFO("MagicDuelPSP", 0, 2, 0);
+PSP_MODULE_INFO("MagicDuelPSP", 0, 2, 1);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
 
 #define BUF_WIDTH  (512)
@@ -255,7 +256,6 @@ static void generate_textures(void) {
             int mortar = (bx < 2 || by < 2);
             int n = hash2(x >> 1, y >> 1) - 128;
             int base = mortar ? 34 : (62 + (n >> 3));
-            /* Mossy green hint in crevices + subtle warm tint */
             int r = base + (mortar ? 2 : 6);
             int g = base + (mortar ? 10 : 8);
             int b = base - (mortar ? 4 : 2);
@@ -351,7 +351,6 @@ static void spawn_proj(int from_player, int spell_idx, float x, float y, float z
 
 static void get_wand_tip(float *wx, float *wy, float *wz) {
     float s = sinf(P.yaw), c = cosf(P.yaw);
-    /* Right shoulder offset + forward wand reach */
     *wx = P.x + c * 0.55f + s * 1.15f;
     *wy = P.y + 1.38f;
     *wz = P.z - s * 0.55f + c * 1.15f;
@@ -509,7 +508,6 @@ static void draw_jagged_beam(const Beam *bm, float alpha) {
     unsigned int c_outer = outer_a | (bm->color & 0x00FFFFFF);
     unsigned int c_core  = core_a  | 0x00FFFFFF;
 
-    /* Draw outer colored ribbon */
     VtxC *v = (VtxC *)sceGuGetMemory(segs * 6 * sizeof(VtxC));
     for (i = 0; i < segs; i++) {
         float w = 0.14f;
@@ -523,7 +521,6 @@ static void draw_jagged_beam(const Beam *bm, float alpha) {
     sceGumLoadIdentity();
     sceGumDrawArray(GU_TRIANGLES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, segs * 6, NULL, v);
 
-    /* Bright white lightning core */
     VtxC *vc = (VtxC *)sceGuGetMemory(segs * 6 * sizeof(VtxC));
     for (i = 0; i < segs; i++) {
         float w = 0.045f;
@@ -538,85 +535,34 @@ static void draw_jagged_beam(const Beam *bm, float alpha) {
 }
 
 static void draw_wizard_player(void) {
-    float wx, wy, wz;
     float bob = sinf(global_time * 5.0f) * 0.04f;
-    unsigned int cloak_col = P.hit_flash > 0 ? COL_RED : (P.immortal_timer > 0 ? COL_CYAN : COL_CLOAK);
-    unsigned int robe_col  = P.protego_timer > 0 ? COL_YELLOW : COL_ROBE;
 
-    /* Base transform */
     sceGumMatrixMode(GU_MODEL);
     sceGumLoadIdentity();
     ScePspFVector3 root = { P.x, P.y + bob, P.z };
     sceGumTranslate(&root);
     sceGumRotateY(P.yaw);
 
-    /* Flying broom if mounted */
     if (P.on_broom) {
         sceGumPushMatrix();
         ScePspFVector3 bp = { 0.0f, 0.25f, 0.0f };
         sceGumTranslate(&bp);
         draw_box(0.18f, 0.14f, 2.8f, COL_WOOD);
-        ScePspFVector3 br = { 0.0f, 0.0f, -1.5f };
-        sceGumTranslate(&br);
-        draw_box(0.36f, 0.30f, 0.7f, 0xFF336688);
         sceGumPopMatrix();
     }
 
-    /* Long coat / robe skirt */
-    sceGumPushMatrix();
-    ScePspFVector3 sk = { 0.0f, 0.55f, 0.0f };
-    sceGumTranslate(&sk);
-    draw_box(0.68f, 1.05f, 0.52f, cloak_col);
-    sceGumPopMatrix();
+    sceGuEnable(GU_TEXTURE_2D);
+    sceGuTexMode(GU_PSM_8888, 0, 0, 0);
+    sceGuTexImage(0, 64, 64, 64, player_tex);
+    sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
+    sceGuTexFilter(GU_NEAREST, GU_NEAREST);
+    sceGuTexWrap(GU_CLAMP, GU_CLAMP);
 
-    /* Torso */
-    sceGumPushMatrix();
-    ScePspFVector3 tr = { 0.0f, 1.22f, 0.0f };
-    sceGumTranslate(&tr);
-    draw_box(0.74f, 0.62f, 0.44f, robe_col);
-    sceGumPopMatrix();
+    sceGumDrawArray(GU_TRIANGLES,
+        GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D,
+        PLAYER_VTX_COUNT, NULL, player_vtx);
 
-    /* Layered shoulder cloak / scarf */
-    sceGumPushMatrix();
-    ScePspFVector3 sh = { 0.0f, 1.50f, -0.04f };
-    sceGumTranslate(&sh);
-    draw_box(0.88f, 0.18f, 0.56f, 0xFF2C2622);
-    sceGumPopMatrix();
-
-    /* Left arm raised for balance */
-    sceGumPushMatrix();
-    ScePspFVector3 la = { -0.52f, 1.38f, 0.08f };
-    sceGumTranslate(&la);
-    sceGumRotateZ(0.55f);
-    draw_box(0.18f, 0.52f, 0.18f, cloak_col);
-    sceGumPopMatrix();
-
-    /* Right arm extended forward casting wand */
-    sceGumPushMatrix();
-    ScePspFVector3 ra = { 0.42f, 1.38f, 0.42f };
-    sceGumTranslate(&ra);
-    sceGumRotateX(PI * 0.5f - P.cast_anim * 0.25f);
-    draw_box(0.18f, 0.68f, 0.18f, cloak_col);
-    /* Wand */
-    ScePspFVector3 wp = { 0.0f, 0.52f, 0.0f };
-    sceGumTranslate(&wp);
-    draw_box(0.06f, 0.55f, 0.06f, 0xFF203048);
-    sceGumPopMatrix();
-
-    /* Head + Flat-brimmed wizard hat */
-    sceGumPushMatrix();
-    ScePspFVector3 hd = { 0.0f, 1.72f, 0.0f };
-    sceGumTranslate(&hd);
-    draw_box(0.36f, 0.36f, 0.36f, COL_SKIN);
-    ScePspFVector3 brim = { 0.0f, 0.20f, 0.0f };
-    sceGumTranslate(&brim);
-    draw_box(0.56f, 0.08f, 0.56f, 0xFF1A1818);
-    ScePspFVector3 top = { 0.0f, 0.14f, 0.0f };
-    sceGumTranslate(&top);
-    draw_box(0.38f, 0.22f, 0.38f, 0xFF221E1E);
-    sceGumPopMatrix();
-
-    (void)wx; (void)wy; (void)wz;
+    sceGuDisable(GU_TEXTURE_2D);
 }
 
 static void draw_boss_model(void) {
@@ -829,8 +775,10 @@ static void update_game(SceCtrlData *pad, float dt) {
     }
 
     float bound = 15.0f;
-    if (P.x < -bound) P.x = -bound; if (P.x > bound) P.x = bound;
-    if (P.z < -bound) P.z = -bound; if (P.z > bound) P.z = bound;
+    if (P.x < -bound) P.x = -bound;
+    if (P.x > bound)  P.x = bound;
+    if (P.z < -bound) P.z = -bound;
+    if (P.z > bound)  P.z = bound;
 
     if (P.on_broom) {
         if (pad->Buttons & PSP_CTRL_CROSS) P.y += 5.0f * dt;
@@ -1011,11 +959,9 @@ static void render_scene(void) {
     sceGuClearDepth(0);
     sceGuClear(GU_COLOR_BUFFER_BIT | GU_DEPTH_BUFFER_BIT);
 
-    /* Atmospheric fog matching Picture 2 mood */
     sceGuEnable(GU_FOG);
     sceGuFog(9.0f, 34.0f, fog);
 
-    /* Over-the-shoulder Hogwarts Legacy camera framing */
     sceGumMatrixMode(GU_PROJECTION);
     sceGumLoadIdentity();
     sceGumPerspective(54.0f, 16.0f / 9.0f, 0.4f, 60.0f);
@@ -1056,12 +1002,10 @@ static void render_scene(void) {
     sceGuTexImage(0, 64, 64, 64, tex_wood);
     for (i = 0; i < 6; i++) {
         float px = -12.5f + i * 5.0f;
-        /* Back railing posts */
         sceGumLoadIdentity();
         ScePspFVector3 pp = { px, 1.3f, -11.5f };
         sceGumTranslate(&pp);
         draw_tex_box(0.55f, 2.8f, 0.55f, COL_WHITE, 1.0f, 2.0f);
-        /* Barrels */
         if (i % 2 == 0) {
             sceGumLoadIdentity();
             ScePspFVector3 br = { px + 1.5f, 0.7f, -9.8f };
@@ -1069,7 +1013,6 @@ static void render_scene(void) {
             draw_tex_box(0.95f, 1.4f, 0.95f, 0xFFBBBBCC, 1.0f, 1.0f);
         }
     }
-    /* Horizontal wooden beams */
     sceGumLoadIdentity();
     ScePspFVector3 rb1 = { 0.0f, 1.8f, -11.5f };
     sceGumTranslate(&rb1);
@@ -1082,30 +1025,27 @@ static void render_scene(void) {
 
     sceGuDisable(GU_TEXTURE_2D);
 
-    /* 3. Articulated Player Wizard & Boss */
+    /* 3. Player Wizard (custom .obj model) & Boss */
     draw_wizard_player();
     draw_boss_model();
 
-    /* 4. Additive-blended glowing effects (beams, flares, embers, torches) */
+    /* 4. Additive-blended glowing effects */
     sceGuDisable(GU_FOG);
     sceGuDepthMask(GU_TRUE);
     sceGuEnable(GU_BLEND);
     sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE, 0, 0);
 
-    /* Jagged lightning spell beams */
     for (i = 0; i < MAX_BEAMS; i++) {
         if (beams[i].active) {
             draw_jagged_beam(&beams[i], beams[i].life / beams[i].max_life);
         }
     }
 
-    /* Soft glow sprites */
     sceGuEnable(GU_TEXTURE_2D);
     sceGuTexImage(0, 32, 32, 32, tex_glow);
     sceGumMatrixMode(GU_MODEL);
     sceGumLoadIdentity();
 
-    /* Warm flickering torch flames on arena posts */
     for (i = 0; i < 4; i++) {
         float tx = -9.5f + i * 6.3f;
         float fl = 1.6f + sinf(global_time * 12.0f + i * 2.1f) * 0.35f;
@@ -1113,19 +1053,16 @@ static void render_scene(void) {
         draw_glow_sprite(tx, 2.9f, -11.0f, fl * 0.5f, 0xFF88DDFF, cam_yaw);
     }
 
-    /* Wand tip flare */
     if (P.wand_flare > 0) {
         get_wand_tip(&wx, &wy, &wz);
         draw_glow_sprite(wx, wy, wz, 2.4f * (P.wand_flare / 0.3f), P.flare_col, cam_yaw);
         draw_glow_sprite(wx, wy, wz, 1.0f * (P.wand_flare / 0.3f), COL_WHITE, cam_yaw);
     }
 
-    /* Glowing boss telegraph halo */
     if (B.telegraph_timer > 0) {
         draw_glow_sprite(B.x, B.y + 2.4f, B.z, 2.2f, B.telegraph_kind ? COL_RED : COL_YELLOW, cam_yaw);
     }
 
-    /* Projectiles & Particles */
     for (i = 0; i < MAX_PROJ; i++) {
         if (projs[i].active)
             draw_glow_sprite(projs[i].x, projs[i].y, projs[i].z, projs[i].radius * 2.2f, projs[i].color, cam_yaw);
@@ -1141,20 +1078,16 @@ static void render_scene(void) {
     sceGuDisable(GU_BLEND);
     sceGuDepthMask(GU_FALSE);
 
-    /* 5. Hogwarts-Style 2D Retro PSP HUD */
+    /* 5. HUD */
     if (game_state == 1) {
-        /* Top-center sleek Boss HP bar */
         draw_rect2d(140, 14, 200, 6, COL_DARK);
         draw_rect2d(141, 15, (B.hp / B.max_hp) * 198.0f, 4, COL_RED);
 
-        /* Bottom-left circular-style minimap */
         draw_diamond2d(46, 228, 30, 0xCC111114);
         draw_diamond2d(46, 228, 28, 0xCC222228);
-        /* Player dot + Boss dot on minimap */
         draw_rect2d(44 + P.x * 1.1f, 226 + P.z * 1.1f, 4, 4, COL_CYAN);
         draw_rect2d(44 + B.x * 1.1f, 226 + B.z * 1.1f, 4, 4, COL_RED);
 
-        /* Bottom-right 4 Diamond Spell Slots (R + Face) */
         const float dx[4] = { 422, 398, 446, 422 };
         const float dy[4] = { 196, 220, 220, 244 };
         for (i = 0; i < 4; i++) {
@@ -1165,11 +1098,9 @@ static void render_scene(void) {
             draw_diamond2d(dx[i], dy[i], 5.0f, sc);
         }
 
-        /* Player Health Bar under diamonds */
         draw_rect2d(320, 256, 138, 6, COL_DARK);
         draw_rect2d(321, 257, (P.hp / P.max_hp) * 136.0f, 4, COL_GREEN);
 
-        /* Enemy Lock-On X Reticle */
         if (P.lock_on) {
             draw_rect2d(296, 118, 10, 2, COL_GREEN);
             draw_rect2d(300, 114, 2, 10, COL_GREEN);
